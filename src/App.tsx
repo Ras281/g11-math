@@ -7,6 +7,7 @@ import { VerticalTranslationLesson } from './components/VerticalTranslationLesso
 import { HorizontalTranslationLesson } from './components/HorizontalTranslationLesson';
 import { CombinedTranslationLesson } from './components/CombinedTranslationLesson';
 import { CombinedReflectionLesson } from './components/CombinedReflectionLesson';
+import { ScalingLesson } from './components/ScalingLesson';
 
 type Phase = 'TABLE' | 'PLOT' | 'DRAW' | 'DONE';
 type TableMode = 'FIND_Y' | 'FIND_XY';
@@ -276,6 +277,10 @@ export default function App() {
 
     if (transformTopic === 'REFLECTION') {
        return <CombinedReflectionLesson onBack={() => setTransformTopic('MENU')} />;
+    }
+
+    if (transformTopic === 'SCALING') {
+       return <ScalingLesson onBack={() => setTransformTopic('MENU')} />;
     }
 
     const titles = {

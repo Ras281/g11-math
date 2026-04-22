@@ -5,7 +5,7 @@ interface Props {
   onBack: () => void;
 }
 
-type Phase = 'MENU' | 'CONCEPT' | 'PRACTICE' | 'TEXTBOOK' | 'DONE';
+type Phase = 'MENU' | 'CONCEPT' | 'PRACTICE' | 'TEXTBOOK' | 'EXTRA' | 'DONE';
 
 interface Exercise {
   id: number;
@@ -68,7 +68,7 @@ const GridWithAxes = ({ scale = 15, cx = 150, cy = 150, size = 300, maxUnits = 1
     return <>{elements}</>;
 };
 
-const ReflectionsTextbookChallenge = ({ onComplete }: { onComplete: () => void }) => {
+const ReflectionsExtraChallenge = ({ onComplete }: { onComplete: () => void }) => {
     const [step, setStep] = useState(0); 
     // 0: input Orig, 1: plot Orig, 2: draw Orig
     // 3: input X, 4: plot X, 5: draw X
@@ -77,16 +77,16 @@ const ReflectionsTextbookChallenge = ({ onComplete }: { onComplete: () => void }
     const [isFullscreen, setIsFullscreen] = useState(false);
     
     // Rows to hold inputs
-    const [origRows, setOrigRows] = useState([{x:'', y:'', status:'IDLE'}, {x:'', y:'', status:'IDLE'}, {x:'', y:'', status:'IDLE'}]);
+    const [origRows, setOrigRows] = useState([{bx:'', by:'', tx:'', ty:'', status:'IDLE', errorMsg: ''}, {bx:'', by:'', tx:'', ty:'', status:'IDLE', errorMsg: ''}, {bx:'', by:'', tx:'', ty:'', status:'IDLE', errorMsg: ''}]);
     const [xRows, setXRows] = useState([{x:'', y:'', status:'IDLE'}, {x:'', y:'', status:'IDLE'}, {x:'', y:'', status:'IDLE'}]);
     const [yRows, setYRows] = useState([{x:'', y:'', status:'IDLE'}, {x:'', y:'', status:'IDLE'}, {x:'', y:'', status:'IDLE'}]);
     const [originRows, setOriginRows] = useState([{x:'', y:'', status:'IDLE'}, {x:'', y:'', status:'IDLE'}, {x:'', y:'', status:'IDLE'}]);
     
     const [plottedPoints, setPlottedPoints] = useState<{[key:string]: [number,number][]}>({
-        orig: [], x: [], y: [], origin: []
+        base: [], orig: [], x: [], y: [], origin: []
     });
     const [paths, setPaths] = useState<{[key:string]: [number,number][]}>({
-        orig: [], x: [], y: [], origin: []
+        base: [], orig: [], x: [], y: [], origin: []
     });
 
     const [activeDrawPath, setActiveDrawPath] = useState<[number,number][]>([]);
@@ -110,28 +110,43 @@ const ReflectionsTextbookChallenge = ({ onComplete }: { onComplete: () => void }
 
     const handleOrigCheck = (idx: number) => {
         const row = origRows[idx];
-        const x = parseFloat(row.x); const y = parseFloat(row.y);
+        const bx = parseFloat(row.bx); const by = parseFloat(row.by);
+        const tx = parseFloat(row.tx); const ty = parseFloat(row.ty);
         const nr = [...origRows];
-        if (isNaN(x) || isNaN(y) || x < 3 || Math.abs(Math.sqrt(x-3)+2 - y) > 0.01) {
+        
+        let errorMsg = '';
+        if (isNaN(bx) || isNaN(by) || isNaN(tx) || isNaN(ty)) {
+            errorMsg = 'ဂဏန်းအားလုံးပြည့်စုံအောင်ထည့်ပါ။';
+        } else if (bx < 0 || Math.abs(Math.sqrt(bx) - by) > 0.01) {
+            errorMsg = 'Base Point အမှတ်မှားနေပါတယ်။ (ဥပမာ x=4, y=2)';
+        } else if (tx !== bx + 3 || ty !== by + 2) {
+            errorMsg = 'New Point အမှတ်မှားနေပါတယ်။ (x+3, y+2) ဖြစ်ရပါမယ်။';
+        }
+
+        if (errorMsg) {
             nr[idx].status = 'ERROR';
+            nr[idx].errorMsg = errorMsg;
         } else {
             nr[idx].status = 'CORRECT';
+            nr[idx].errorMsg = '';
         }
         setOrigRows(nr);
         if (nr.filter(r => r.status === 'CORRECT').length === 3) setStep(1);
     }
 
-    const getBasePoints = () => origRows.filter(r => r.status === 'CORRECT').map(r => [parseFloat(r.x), parseFloat(r.y)]);
+    const getBasePoints = () => origRows.filter(r => r.status === 'CORRECT').map(r => [parseFloat(r.bx), parseFloat(r.by)]);
+    const getOrigPoints = () => origRows.filter(r => r.status === 'CORRECT').map(r => [parseFloat(r.tx), parseFloat(r.ty)]);
 
     const handleMapClick = (x: number, y: number) => {
-        const plotType = step === 1 ? 'orig' : step === 4 ? 'x' : step === 7 ? 'y' : step === 10 ? 'origin' : null;
+        const plotType = step === 1 ? 'base' : step === 3 ? 'orig' : step === 6 ? 'x' : step === 9 ? 'y' : step === 12 ? 'origin' : null;
         if (!plotType) return;
         
         let targets: [number,number][] = [];
-        if (plotType === 'orig') targets = getBasePoints() as [number,number][];
-        if (plotType === 'x') targets = getBasePoints().map(p => [p[0], -p[1]]) as [number,number][];
-        if (plotType === 'y') targets = getBasePoints().map(p => [-p[0], p[1]]) as [number,number][];
-        if (plotType === 'origin') targets = getBasePoints().map(p => [-p[0], -p[1]]) as [number,number][];
+        if (plotType === 'base') targets = getBasePoints() as [number,number][];
+        if (plotType === 'orig') targets = getOrigPoints() as [number,number][];
+        if (plotType === 'x') targets = getOrigPoints().map(p => [p[0], -p[1]]) as [number,number][];
+        if (plotType === 'y') targets = getOrigPoints().map(p => [-p[0], p[1]]) as [number,number][];
+        if (plotType === 'origin') targets = getOrigPoints().map(p => [-p[0], -p[1]]) as [number,number][];
 
         const matched = targets.find(tp => Math.abs(x - tp[0]) <= 0.5 && Math.abs(y - tp[1]) <= 0.5);
         if (matched && !plottedPoints[plotType].some(pp => pp[0] === matched[0] && pp[1] === matched[1])) {
@@ -142,7 +157,7 @@ const ReflectionsTextbookChallenge = ({ onComplete }: { onComplete: () => void }
     };
 
     const handlePointerDown = () => {
-        if ([2, 5, 8, 11].includes(step)) {
+        if ([2, 4, 7, 10, 13].includes(step)) {
             setIsDrawing(true);
             setActiveDrawPath([]);
         }
@@ -166,10 +181,10 @@ const ReflectionsTextbookChallenge = ({ onComplete }: { onComplete: () => void }
         if (isDrawing) {
            setIsDrawing(false);
            if (activeDrawPath.length > 10) {
-               const plotType = step === 2 ? 'orig' : step === 5 ? 'x' : step === 8 ? 'y' : step === 11 ? 'origin' : null;
+               const plotType = step === 2 ? 'base' : step === 4 ? 'orig' : step === 7 ? 'x' : step === 10 ? 'y' : step === 13 ? 'origin' : null;
                if (plotType) {
                    setPaths(prev => ({...prev, [plotType]: activeDrawPath}));
-                   if (step === 11) {
+                   if (step === 13) {
                        setTimeout(() => { setIsFullscreen(false); onComplete(); }, 1000);
                    } else {
                        setStep(step + 1);
@@ -201,8 +216,8 @@ const ReflectionsTextbookChallenge = ({ onComplete }: { onComplete: () => void }
                 <GridWithAxes scale={16} cx={200} cy={200} size={400} maxUnits={12} />
 
                 {/* Plotting and Paths */}
-                {['orig', 'x', 'y', 'origin'].map(type => {
-                    const color = type==='orig'?'#f59e0b' : type==='x'?'#3b82f6' : type==='y'?'#ec4899' : '#10b981';
+                {['base', 'orig', 'x', 'y', 'origin'].map(type => {
+                    const color = type==='base'?'#a8a29e' : type==='orig'?'#f59e0b' : type==='x'?'#3b82f6' : type==='y'?'#ec4899' : '#10b981';
                     return (
                         <g key={type}>
                             {paths[type].length > 0 && (
@@ -232,7 +247,7 @@ const ReflectionsTextbookChallenge = ({ onComplete }: { onComplete: () => void }
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-blue-200">
            <div className="flex items-center gap-3 mb-4 border-b pb-4">
               <BookOpen className="text-blue-600" size={28} />
-              <h3 className="text-2xl font-bold text-gray-900">Textbook Exercise: Combined Reflection</h3>
+              <h3 className="text-2xl font-bold text-gray-900">Extra Exercise: Combined Reflection</h3>
            </div>
            
            <p className="text-gray-700 mb-6 bg-blue-50 p-4 rounded-xl border border-blue-100">
@@ -242,76 +257,82 @@ const ReflectionsTextbookChallenge = ({ onComplete }: { onComplete: () => void }
            <div className="grid md:grid-cols-2 gap-8">
               <div className="space-y-6">
                  {/* Step 1: Base */}
-                 <div className={`p-4 rounded-xl border-2 transition-colors ${step < 3 ? 'border-amber-400 bg-amber-50/50' : 'border-gray-200 opacity-60'}`}>
+                 <div className={`p-4 rounded-xl border-2 transition-colors ${step < 5 ? 'border-amber-400 bg-amber-50/50' : 'border-gray-200 opacity-60'}`}>
                     <h4 className="font-bold text-amber-600 text-lg mb-2">1. Original: y = √(x-3) + 2</h4>
+                    <p className="text-sm text-amber-700 mb-3">Base points (y = √x) ကိုရှာပြီး Original Equation (x+3, y+2) အတွက် ပြောင်းလဲသွားတဲ့ အမှတ်တွေကို တွက်ပါ။</p>
                     {origRows.map((r, i) => (
-                        <div key={i} className="flex flex-col mb-2 relative">
+                        <div key={i} className="flex flex-col mb-3 relative">
                            <div className="flex gap-2 items-center">
-                               <input type="number" placeholder="x" className={`w-16 h-10 border rounded text-center ${r.status === 'ERROR' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-300'}`} value={r.x} onChange={e=>{let nr=[...origRows]; nr[i].x=e.target.value; nr[i].status='IDLE'; setOrigRows(nr)}} onKeyDown={e => { if (e.key === 'Enter' && r.x && r.y && r.status !== 'CORRECT') handleOrigCheck(i); }} disabled={r.status==='CORRECT'|| step>=3}/>,
-                               <input type="number" placeholder="y" className={`w-16 h-10 border rounded text-center ${r.status === 'ERROR' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-300'}`} value={r.y} onChange={e=>{let nr=[...origRows]; nr[i].y=e.target.value; nr[i].status='IDLE'; setOrigRows(nr)}} onKeyDown={e => { if (e.key === 'Enter' && r.x && r.y && r.status !== 'CORRECT') handleOrigCheck(i); }} disabled={r.status==='CORRECT'|| step>=3}/>
+                               <input type="number" placeholder="Base x" className={`w-16 h-10 border rounded text-center ${r.status === 'ERROR' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-300'}`} value={r.bx} onChange={e=>{let nr=[...origRows]; nr[i].bx=e.target.value; nr[i].status='IDLE'; setOrigRows(nr)}} onKeyDown={e => { if (e.key === 'Enter') handleOrigCheck(i); }} disabled={r.status==='CORRECT'|| step>=5}/>
+                               <input type="number" placeholder="Base y" className={`w-16 h-10 border rounded text-center ${r.status === 'ERROR' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-300'}`} value={r.by} onChange={e=>{let nr=[...origRows]; nr[i].by=e.target.value; nr[i].status='IDLE'; setOrigRows(nr)}} onKeyDown={e => { if (e.key === 'Enter') handleOrigCheck(i); }} disabled={r.status==='CORRECT'|| step>=5}/>
+                               <span className="font-bold mx-2">→</span>
+                               <input type="number" placeholder="New x" className={`w-16 h-10 border rounded text-center ${r.status === 'ERROR' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-300'}`} value={r.tx} onChange={e=>{let nr=[...origRows]; nr[i].tx=e.target.value; nr[i].status='IDLE'; setOrigRows(nr)}} onKeyDown={e => { if (e.key === 'Enter') handleOrigCheck(i); }} disabled={r.status==='CORRECT'|| step>=5}/>
+                               <input type="number" placeholder="New y" className={`w-16 h-10 border rounded text-center ${r.status === 'ERROR' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-300'}`} value={r.ty} onChange={e=>{let nr=[...origRows]; nr[i].ty=e.target.value; nr[i].status='IDLE'; setOrigRows(nr)}} onKeyDown={e => { if (e.key === 'Enter') handleOrigCheck(i); }} disabled={r.status==='CORRECT'|| step>=5}/>
                                {r.status!=='CORRECT' ? <button onClick={()=>handleOrigCheck(i)} className="bg-amber-100 text-amber-700 px-3 py-1 rounded">Check</button> : <CheckCircle2 className="text-amber-500"/>}
-                               {r.status === 'ERROR' && <span className="absolute left-[200px] text-xs font-bold text-red-500 bg-red-50 px-2 py-1 rounded">အဖြေမှားနေပါတယ်!</span>}
                            </div>
+                           {r.status === 'ERROR' && <span className="text-xs font-bold text-red-500 bg-red-50 px-2 py-1 rounded mt-1">{r.errorMsg}</span>}
                         </div>
                     ))}
-                    {step===1 && <p className="text-sm font-bold text-amber-600 mt-2">Plot the 3 points on graph!</p>}
-                    {step===2 && <p className="text-sm font-bold text-amber-600 mt-2">Draw the curve connecting them!</p>}
+                    {step===1 && <p className="text-sm font-bold text-amber-600 mt-2">Plot the 3 Base points (y = √x) on graph!</p>}
+                    {step===2 && <p className="text-sm font-bold text-amber-600 mt-2">Draw the curve connecting Base points!</p>}
+                    {step===3 && <p className="text-sm font-bold text-amber-600 mt-2">Plot the 3 Original points (y = √(x-3)+2) on graph!</p>}
+                    {step===4 && <p className="text-sm font-bold text-amber-600 mt-2">Draw the curve connecting Original points!</p>}
                  </div>
 
                  {/* Step 2: X-axis */}
-                 {step >= 3 && (
-                    <div className={`p-4 rounded-xl border-2 transition-colors ${step >= 3 && step < 6 ? 'border-blue-400 bg-blue-50/50' : 'border-gray-200 opacity-60'}`}>
+                 {step >= 5 && (
+                    <div className={`p-4 rounded-xl border-2 transition-colors ${step >= 5 && step < 8 ? 'border-blue-400 bg-blue-50/50' : 'border-gray-200 opacity-60'}`}>
                        <h4 className="font-bold text-blue-600 text-lg mb-2">2. Reflect on x-axis: (x, -y)</h4>
                        {xRows.map((r, i) => (
                            <div key={i} className="flex flex-col mb-2 relative">
                                <div className="flex gap-2 items-center">
-                                  <input type="number" placeholder="x" className={`w-16 h-10 border rounded text-center ${r.status === 'ERROR' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-300'}`} value={r.x} onChange={e=>{let nr=[...xRows]; nr[i].x=e.target.value; nr[i].status='IDLE'; setXRows(nr)}} onKeyDown={e => { if (e.key === 'Enter' && r.x && r.y && r.status !== 'CORRECT') checkPoint(parseFloat(origRows[i].x), parseFloat(origRows[i].y), parseFloat(r.x), parseFloat(r.y), setXRows, xRows, i, 4, (x)=>x, (y)=>-y); }} disabled={r.status==='CORRECT'|| step>=6}/>,
-                                  <input type="number" placeholder="y" className={`w-16 h-10 border rounded text-center ${r.status === 'ERROR' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-300'}`} value={r.y} onChange={e=>{let nr=[...xRows]; nr[i].y=e.target.value; nr[i].status='IDLE'; setXRows(nr)}} onKeyDown={e => { if (e.key === 'Enter' && r.x && r.y && r.status !== 'CORRECT') checkPoint(parseFloat(origRows[i].x), parseFloat(origRows[i].y), parseFloat(r.x), parseFloat(r.y), setXRows, xRows, i, 4, (x)=>x, (y)=>-y); }} disabled={r.status==='CORRECT'|| step>=6}/>
-                                  {r.status!=='CORRECT' ? <button onClick={()=>checkPoint(parseFloat(origRows[i].x), parseFloat(origRows[i].y), parseFloat(r.x), parseFloat(r.y), setXRows, xRows, i, 4, (x)=>x, (y)=>-y)} className="bg-blue-100 text-blue-700 px-3 py-1 rounded">Check</button> : <CheckCircle2 className="text-blue-500"/>}
+                                  <input type="number" placeholder="x" className={`w-16 h-10 border rounded text-center ${r.status === 'ERROR' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-300'}`} value={r.x} onChange={e=>{let nr=[...xRows]; nr[i].x=e.target.value; nr[i].status='IDLE'; setXRows(nr)}} onKeyDown={e => { if (e.key === 'Enter' && r.x && r.y && r.status !== 'CORRECT') checkPoint(parseFloat(origRows[i].tx), parseFloat(origRows[i].ty), parseFloat(r.x), parseFloat(r.y), setXRows, xRows, i, 6, (x)=>x, (y)=>-y); }} disabled={r.status==='CORRECT'|| step>=8}/>,
+                                  <input type="number" placeholder="y" className={`w-16 h-10 border rounded text-center ${r.status === 'ERROR' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-300'}`} value={r.y} onChange={e=>{let nr=[...xRows]; nr[i].y=e.target.value; nr[i].status='IDLE'; setXRows(nr)}} onKeyDown={e => { if (e.key === 'Enter' && r.x && r.y && r.status !== 'CORRECT') checkPoint(parseFloat(origRows[i].tx), parseFloat(origRows[i].ty), parseFloat(r.x), parseFloat(r.y), setXRows, xRows, i, 6, (x)=>x, (y)=>-y); }} disabled={r.status==='CORRECT'|| step>=8}/>
+                                  {r.status!=='CORRECT' ? <button onClick={()=>checkPoint(parseFloat(origRows[i].tx), parseFloat(origRows[i].ty), parseFloat(r.x), parseFloat(r.y), setXRows, xRows, i, 6, (x)=>x, (y)=>-y)} className="bg-blue-100 text-blue-700 px-3 py-1 rounded">Check</button> : <CheckCircle2 className="text-blue-500"/>}
                                   {r.status === 'ERROR' && <span className="absolute left-[200px] text-xs font-bold text-red-500 bg-red-50 px-2 py-1 rounded">အဖြေမှားနေပါတယ်!</span>}
                                </div>
                            </div>
                        ))}
-                       {step===4 && <p className="text-sm font-bold text-blue-600 mt-2">Plot the 3 points on graph!</p>}
-                       {step===5 && <p className="text-sm font-bold text-blue-600 mt-2">Draw the curve connecting them!</p>}
+                       {step===6 && <p className="text-sm font-bold text-blue-600 mt-2">Plot the 3 points on graph!</p>}
+                       {step===7 && <p className="text-sm font-bold text-blue-600 mt-2">Draw the curve connecting them!</p>}
                     </div>
                  )}
 
                  {/* Step 3: Y-axis */}
-                 {step >= 6 && (
-                    <div className={`p-4 rounded-xl border-2 transition-colors ${step >= 6 && step < 9 ? 'border-pink-400 bg-pink-50/50' : 'border-gray-200 opacity-60'}`}>
+                 {step >= 8 && (
+                    <div className={`p-4 rounded-xl border-2 transition-colors ${step >= 8 && step < 11 ? 'border-pink-400 bg-pink-50/50' : 'border-gray-200 opacity-60'}`}>
                        <h4 className="font-bold text-pink-600 text-lg mb-2">3. Reflect on y-axis: (-x, y)</h4>
                        {yRows.map((r, i) => (
                            <div key={i} className="flex flex-col mb-2 relative">
                                <div className="flex gap-2 items-center">
-                                  <input type="number" placeholder="x" className={`w-16 h-10 border rounded text-center ${r.status === 'ERROR' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-300'}`} value={r.x} onChange={e=>{let nr=[...yRows]; nr[i].x=e.target.value; nr[i].status='IDLE'; setYRows(nr)}} onKeyDown={e => { if (e.key === 'Enter' && r.x && r.y && r.status !== 'CORRECT') checkPoint(parseFloat(origRows[i].x), parseFloat(origRows[i].y), parseFloat(r.x), parseFloat(r.y), setYRows, yRows, i, 7, (x)=>-x, (y)=>y); }} disabled={r.status==='CORRECT'|| step>=9}/>,
-                                  <input type="number" placeholder="y" className={`w-16 h-10 border rounded text-center ${r.status === 'ERROR' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-300'}`} value={r.y} onChange={e=>{let nr=[...yRows]; nr[i].y=e.target.value; nr[i].status='IDLE'; setYRows(nr)}} onKeyDown={e => { if (e.key === 'Enter' && r.x && r.y && r.status !== 'CORRECT') checkPoint(parseFloat(origRows[i].x), parseFloat(origRows[i].y), parseFloat(r.x), parseFloat(r.y), setYRows, yRows, i, 7, (x)=>-x, (y)=>y); }} disabled={r.status==='CORRECT'|| step>=9}/>
-                                  {r.status!=='CORRECT' ? <button onClick={()=>checkPoint(parseFloat(origRows[i].x), parseFloat(origRows[i].y), parseFloat(r.x), parseFloat(r.y), setYRows, yRows, i, 7, (x)=>-x, (y)=>y)} className="bg-pink-100 text-pink-700 px-3 py-1 rounded">Check</button> : <CheckCircle2 className="text-pink-500"/>}
+                                  <input type="number" placeholder="x" className={`w-16 h-10 border rounded text-center ${r.status === 'ERROR' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-300'}`} value={r.x} onChange={e=>{let nr=[...yRows]; nr[i].x=e.target.value; nr[i].status='IDLE'; setYRows(nr)}} onKeyDown={e => { if (e.key === 'Enter' && r.x && r.y && r.status !== 'CORRECT') checkPoint(parseFloat(origRows[i].tx), parseFloat(origRows[i].ty), parseFloat(r.x), parseFloat(r.y), setYRows, yRows, i, 9, (x)=>-x, (y)=>y); }} disabled={r.status==='CORRECT'|| step>=11}/>,
+                                  <input type="number" placeholder="y" className={`w-16 h-10 border rounded text-center ${r.status === 'ERROR' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-300'}`} value={r.y} onChange={e=>{let nr=[...yRows]; nr[i].y=e.target.value; nr[i].status='IDLE'; setYRows(nr)}} onKeyDown={e => { if (e.key === 'Enter' && r.x && r.y && r.status !== 'CORRECT') checkPoint(parseFloat(origRows[i].tx), parseFloat(origRows[i].ty), parseFloat(r.x), parseFloat(r.y), setYRows, yRows, i, 9, (x)=>-x, (y)=>y); }} disabled={r.status==='CORRECT'|| step>=11}/>
+                                  {r.status!=='CORRECT' ? <button onClick={()=>checkPoint(parseFloat(origRows[i].tx), parseFloat(origRows[i].ty), parseFloat(r.x), parseFloat(r.y), setYRows, yRows, i, 9, (x)=>-x, (y)=>y)} className="bg-pink-100 text-pink-700 px-3 py-1 rounded">Check</button> : <CheckCircle2 className="text-pink-500"/>}
                                   {r.status === 'ERROR' && <span className="absolute left-[200px] text-xs font-bold text-red-500 bg-red-50 px-2 py-1 rounded">အဖြေမှားနေပါတယ်!</span>}
                                </div>
                            </div>
                        ))}
-                       {step===7 && <p className="text-sm font-bold text-pink-600 mt-2">Plot the 3 points on graph!</p>}
-                       {step===8 && <p className="text-sm font-bold text-pink-600 mt-2">Draw the curve connecting them!</p>}
+                       {step===9 && <p className="text-sm font-bold text-pink-600 mt-2">Plot the 3 points on graph!</p>}
+                       {step===10 && <p className="text-sm font-bold text-pink-600 mt-2">Draw the curve connecting them!</p>}
                     </div>
                  )}
 
                  {/* Step 4: Origin */}
-                 {step >= 9 && (
-                    <div className={`p-4 rounded-xl border-2 transition-colors ${step >= 9 ? 'border-emerald-400 bg-emerald-50/50' : 'border-gray-200 opacity-60'}`}>
+                 {step >= 11 && (
+                    <div className={`p-4 rounded-xl border-2 transition-colors ${step >= 11 ? 'border-emerald-400 bg-emerald-50/50' : 'border-gray-200 opacity-60'}`}>
                        <h4 className="font-bold text-emerald-600 text-lg mb-2">4. Reflect on origin: (-x, -y)</h4>
                        {originRows.map((r, i) => (
                            <div key={i} className="flex flex-col mb-2 relative">
                                <div className="flex gap-2 items-center">
-                                  <input type="number" placeholder="x" className={`w-16 h-10 border rounded text-center ${r.status === 'ERROR' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-300'}`} value={r.x} onChange={e=>{let nr=[...originRows]; nr[i].x=e.target.value; nr[i].status='IDLE'; setOriginRows(nr)}} onKeyDown={e => { if (e.key === 'Enter' && r.x && r.y && r.status !== 'CORRECT') checkPoint(parseFloat(origRows[i].x), parseFloat(origRows[i].y), parseFloat(r.x), parseFloat(r.y), setOriginRows, originRows, i, 10, (x)=>-x, (y)=>-y); }} disabled={r.status==='CORRECT'}/>,
-                                  <input type="number" placeholder="y" className={`w-16 h-10 border rounded text-center ${r.status === 'ERROR' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-300'}`} value={r.y} onChange={e=>{let nr=[...originRows]; nr[i].y=e.target.value; nr[i].status='IDLE'; setOriginRows(nr)}} onKeyDown={e => { if (e.key === 'Enter' && r.x && r.y && r.status !== 'CORRECT') checkPoint(parseFloat(origRows[i].x), parseFloat(origRows[i].y), parseFloat(r.x), parseFloat(r.y), setOriginRows, originRows, i, 10, (x)=>-x, (y)=>-y); }} disabled={r.status==='CORRECT'}/>
-                                  {r.status!=='CORRECT' ? <button onClick={()=>checkPoint(parseFloat(origRows[i].x), parseFloat(origRows[i].y), parseFloat(r.x), parseFloat(r.y), setOriginRows, originRows, i, 10, (x)=>-x, (y)=>-y)} className="bg-emerald-100 text-emerald-700 px-3 py-1 rounded">Check</button> : <CheckCircle2 className="text-emerald-500"/>}
+                                  <input type="number" placeholder="x" className={`w-16 h-10 border rounded text-center ${r.status === 'ERROR' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-300'}`} value={r.x} onChange={e=>{let nr=[...originRows]; nr[i].x=e.target.value; nr[i].status='IDLE'; setOriginRows(nr)}} onKeyDown={e => { if (e.key === 'Enter' && r.x && r.y && r.status !== 'CORRECT') checkPoint(parseFloat(origRows[i].tx), parseFloat(origRows[i].ty), parseFloat(r.x), parseFloat(r.y), setOriginRows, originRows, i, 12, (x)=>-x, (y)=>-y); }} disabled={r.status==='CORRECT'}/>,
+                                  <input type="number" placeholder="y" className={`w-16 h-10 border rounded text-center ${r.status === 'ERROR' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-300'}`} value={r.y} onChange={e=>{let nr=[...originRows]; nr[i].y=e.target.value; nr[i].status='IDLE'; setOriginRows(nr)}} onKeyDown={e => { if (e.key === 'Enter' && r.x && r.y && r.status !== 'CORRECT') checkPoint(parseFloat(origRows[i].tx), parseFloat(origRows[i].ty), parseFloat(r.x), parseFloat(r.y), setOriginRows, originRows, i, 12, (x)=>-x, (y)=>-y); }} disabled={r.status==='CORRECT'}/>
+                                  {r.status!=='CORRECT' ? <button onClick={()=>checkPoint(parseFloat(origRows[i].tx), parseFloat(origRows[i].ty), parseFloat(r.x), parseFloat(r.y), setOriginRows, originRows, i, 12, (x)=>-x, (y)=>-y)} className="bg-emerald-100 text-emerald-700 px-3 py-1 rounded">Check</button> : <CheckCircle2 className="text-emerald-500"/>}
                                   {r.status === 'ERROR' && <span className="absolute left-[200px] text-xs font-bold text-red-500 bg-red-50 px-2 py-1 rounded">အဖြေမှားနေပါတယ်!</span>}
                                </div>
                            </div>
                        ))}
-                       {step===10 && <p className="text-sm font-bold text-emerald-600 mt-2">Plot the 3 points on graph!</p>}
-                       {step===11 && <p className="text-sm font-bold text-emerald-600 mt-2">Draw the curve connecting them!</p>}
+                       {step===12 && <p className="text-sm font-bold text-emerald-600 mt-2">Plot the 3 points on graph!</p>}
+                       {step===13 && <p className="text-sm font-bold text-emerald-600 mt-2">Draw the curve connecting them!</p>}
                     </div>
                  )}
               </div>
@@ -343,6 +364,232 @@ const ReflectionsTextbookChallenge = ({ onComplete }: { onComplete: () => void }
     );
 };
 
+
+const ReflectionsTextbookChallenge = ({ onComplete }: { onComplete: () => void }) => {
+    // We break the process \sqrt{x} -> \sqrt{x-3}+2 -> -\sqrt{x-3}-2
+    const [step, setStep] = useState(1);
+    
+    const [t1Eq, setT1Eq] = useState('');
+    const [t1Px, setT1Px] = useState('');
+    const [t1Py, setT1Py] = useState('');
+    const [t1Rows, setT1Rows] = useState([{x:'', y:'', status:'IDLE'}, {x:'', y:'', status:'IDLE'}, {x:'', y:'', status:'IDLE'}]);
+    const [t1Status, setT1Status] = useState('IDLE');
+
+    const [t2Eq, setT2Eq] = useState('');
+    const [t2Px, setT2Px] = useState('');
+    const [t2Py, setT2Py] = useState('');
+    const [t2Rows, setT2Rows] = useState([{x:'', y:'', status:'IDLE'}, {x:'', y:'', status:'IDLE'}, {x:'', y:'', status:'IDLE'}]);
+    const [t2Status, setT2Status] = useState('IDLE');
+
+    const basePts = [[0,0], [1,1], [4,2]];
+    const transPts = [[3,2], [4,3], [7,4]];
+    const reflPts = [[3,-2], [4,-3], [7,-4]];
+
+    const checkT1 = () => {
+        let isCorrect = true;
+        const eqStr = t1Eq.replace(/\s+/g, '').toLowerCase();
+        const validT1 = ['√(x-3)+2', '\\sqrt(x-3)+2', '\\sqrt{x-3}+2', 'sqrt(x-3)+2', 'sqrt{x-3}+2'];
+        if (!validT1.includes(eqStr)) isCorrect = false;
+        
+        if (t1Px.replace(/\s+/g,'').toLowerCase() !== 'x+3') isCorrect = false;
+        if (t1Py.replace(/\s+/g,'').toLowerCase() !== 'y+2') isCorrect = false;
+
+        const nr = [...t1Rows];
+        for(let i=0; i<3; i++) {
+           const px = parseFloat(nr[i].x);
+           const py = parseFloat(nr[i].y);
+           if (px !== transPts[i][0] || py !== transPts[i][1]) {
+               nr[i].status = 'ERROR';
+               isCorrect = false;
+           } else {
+               nr[i].status = 'CORRECT';
+           }
+        }
+        setT1Rows(nr);
+
+        if (isCorrect) {
+            setT1Status('CORRECT');
+            setStep(2);
+        } else {
+            setT1Status('ERROR');
+        }
+    };
+
+    const checkT2 = () => {
+        let isCorrect = true;
+        const eqStr = t2Eq.replace(/\s+/g, '').toLowerCase();
+        const validT2 = [
+            '-√(x-3)-2', '-\\sqrt(x-3)-2', '-\\sqrt{x-3}-2', '-sqrt(x-3)-2', '-sqrt{x-3}-2',
+            '-(√(x-3)+2)', '-(\\sqrt(x-3)+2)', '-(\\sqrt{x-3}+2)', '-(sqrt(x-3)+2)', '-(sqrt{x-3}+2)'
+        ];
+        if (!validT2.includes(eqStr)) isCorrect = false;
+        
+        if (t2Px.replace(/\s+/g,'').toLowerCase() !== 'x') isCorrect = false;
+        // x can also be written as x+3 if starting from base, but here starting from translated point (x,y), reflection on x-axis is just (x,-y).
+        // Wait, what does the user expect? 
+        // If "Points: (x, y) -> (x+3, y+2)", then for reflection on x-axis: "(x, y) -> (x, -y)"
+        if (t2Py.replace(/\s+/g,'').toLowerCase() !== '-y') isCorrect = false;
+
+        const nr = [...t2Rows];
+        for(let i=0; i<3; i++) {
+           const px = parseFloat(nr[i].x);
+           const py = parseFloat(nr[i].y);
+           if (px !== reflPts[i][0] || py !== reflPts[i][1]) {
+               nr[i].status = 'ERROR';
+               isCorrect = false;
+           } else {
+               nr[i].status = 'CORRECT';
+           }
+        }
+        setT2Rows(nr);
+
+        if (isCorrect) {
+            setT2Status('CORRECT');
+            setTimeout(() => onComplete(), 1500);
+        } else {
+            setT2Status('ERROR');
+        }
+    }
+
+    return (
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-blue-200">
+           <div className="flex items-center gap-3 mb-4 border-b pb-4">
+              <BookOpen className="text-blue-600" size={28} />
+              <h3 className="text-2xl font-bold text-gray-900">Textbook Exercise: Step-by-Step Transformations</h3>
+           </div>
+           
+           <p className="text-gray-700 mb-6 bg-blue-50 p-4 rounded-xl border border-blue-100">
+              အောက်ပါလွတ်နေသောနေရာများတွင် Graph ပြောင်းလဲသွားပုံ အဆင့်ဆင့် (Transformation equations) နှင့် အမှတ်များ ပြောင်းလဲသွားပုံတို့ကို ဖြည့်သွင်းပါ။<br/>
+              မိုရင်း Base function ကို <strong className="font-mono text-blue-700 font-bold ml-1">y = √(x)</strong> ဟုသတ်မှတ်ထားသည်။<br/>
+              <span className="text-sm mt-2 block">(မှတ်ချက်။ Square root အတွက် <code>sqrt(x-3)+2</code> ဟု ရိုက်ထည့်နိုင်ပါသည်၊ သို့မဟုတ် ဘေးမှ <b>√</b> ခလုတ်ကို နှိပ်ပါ။)</span>
+           </p>
+
+           <div className="space-y-8">
+              {/* Step 1 */}
+              <div className={`p-5 rounded-xl border-2 ${t1Status === 'CORRECT' ? 'border-green-400 bg-green-50' : 'border-blue-400 bg-blue-50/30'}`}>
+                 <h4 className="font-bold text-blue-800 text-lg mb-4">အဆင့် ၁: Translation ရွှေ့ခြင်း (h=3, k=2)</h4>
+                 
+                 <div className="grid md:grid-cols-2 gap-6">
+                    <div className="space-y-4">
+                        <div>
+                            <label className="block text-sm font-bold text-gray-700 mb-1">ညီမျှခြင်း (Equation): <span className="font-normal text-gray-500">f(x-3)+2</span></label>
+                            <div className="flex items-center gap-2">
+                                <span className="text-lg">y = </span>
+                                <div className="flex w-full gap-1">
+                                  <input type="text" className="border border-gray-300 rounded px-3 py-2 w-full font-mono" placeholder="√(x-3)+2" value={t1Eq} onChange={e => setT1Eq(e.target.value)} disabled={t1Status==='CORRECT'} />
+                                  <button onClick={() => setT1Eq(p => p + '√')} disabled={t1Status==='CORRECT'} className="px-3 py-2 bg-blue-100 text-blue-800 font-bold rounded border border-blue-200 hover:bg-blue-200 disabled:opacity-50">√</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div>
+                            <label className="block text-sm font-bold text-gray-700 mb-1">အမှတ်ပြောင်းလဲပုံ (Point Mapping): <span className="font-normal text-gray-500">(x, y) &rarr; (x+h, y+k)</span></label>
+                            <div className="flex items-center gap-2">
+                                <span className="text-lg">(x, y) &rarr; ( </span>
+                                <input type="text" className="border border-gray-300 rounded px-2 py-2 w-20 text-center font-mono" placeholder="x+3" value={t1Px} onChange={e => setT1Px(e.target.value)} disabled={t1Status==='CORRECT'} />
+                                <span className="text-lg">,</span>
+                                <input type="text" className="border border-gray-300 rounded px-2 py-2 w-20 text-center font-mono" placeholder="y+2" value={t1Py} onChange={e => setT1Py(e.target.value)} disabled={t1Status==='CORRECT'} />
+                                <span className="text-lg"> )</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-bold text-gray-700 mb-2">အမှတ်များရှာပါ (Evaluate Points):</label>
+                        <table className="w-full text-sm">
+                            <thead>
+                                <tr className="bg-blue-100 text-blue-800">
+                                    <th className="py-2 px-2 rounded-tl">Base (x)</th>
+                                    <th className="py-2 px-2">Base (y)</th>
+                                    <th className="py-2 px-2">New (x)</th>
+                                    <th className="py-2 px-2 rounded-tr">New (y)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {basePts.map((pt, i) => (
+                                    <tr key={i} className="border-b border-blue-100">
+                                        <td className="text-center py-2">{pt[0]}</td>
+                                        <td className="text-center py-2">{pt[1]}</td>
+                                        <td className="text-center py-1"><input type="number" className={`w-16 border rounded text-center py-1 ${t1Rows[i].status === 'ERROR' ? 'border-red-500 bg-red-50' : 'border-gray-300'}`} value={t1Rows[i].x} onChange={e=>{let nr=[...t1Rows]; nr[i].x=e.target.value; setT1Rows(nr)}} disabled={t1Status==='CORRECT'} /></td>
+                                        <td className="text-center py-1"><input type="number" className={`w-16 border rounded text-center py-1 ${t1Rows[i].status === 'ERROR' ? 'border-red-500 bg-red-50' : 'border-gray-300'}`} value={t1Rows[i].y} onChange={e=>{let nr=[...t1Rows]; nr[i].y=e.target.value; setT1Rows(nr)}} disabled={t1Status==='CORRECT'} /></td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                 </div>
+                 {t1Status !== 'CORRECT' && (
+                     <div className="mt-4 flex justify-end">
+                         <button onClick={checkT1} className="bg-blue-600 text-white px-6 py-2 rounded-lg font-bold hover:bg-blue-700">Check Step 1</button>
+                     </div>
+                 )}
+                 {t1Status === 'ERROR' && <p className="text-red-500 text-sm mt-2 text-right font-bold">Please check your equations and points!</p>}
+              </div>
+
+              {/* Step 2 */}
+              {step >= 2 && (
+                 <div className={`p-5 rounded-xl border-2 animate-in fade-in slide-in-from-top-4 ${t2Status === 'CORRECT' ? 'border-green-400 bg-green-50' : 'border-pink-400 bg-pink-50/30'}`}>
+                    <h4 className="font-bold text-pink-800 text-lg mb-4">အဆင့် ၂: x-axis ပေါ်တွင် Reflection လုပ်ခြင်း</h4>
+                    
+                    <div className="grid md:grid-cols-2 gap-6">
+                        <div className="space-y-4">
+                            <div>
+                                <label className="block text-sm font-bold text-gray-700 mb-1">ညီမျှခြင်း (Equation): <span className="font-normal text-gray-500">-f(x-3)-2</span></label>
+                                <div className="flex items-center gap-2">
+                                    <span className="text-lg">y = </span>
+                                    <div className="flex w-full gap-1">
+                                      <input type="text" className="border border-gray-300 rounded px-3 py-2 w-full font-mono" placeholder="-√(x-3)-2" value={t2Eq} onChange={e => setT2Eq(e.target.value)} disabled={t2Status==='CORRECT'} />
+                                      <button onClick={() => setT2Eq(p => p + '√')} disabled={t2Status==='CORRECT'} className="px-3 py-2 bg-pink-100 text-pink-800 font-bold rounded border border-pink-200 hover:bg-pink-200 disabled:opacity-50">√</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block text-sm font-bold text-gray-700 mb-1">အမှတ်ပြောင်းလဲပုံ (Point Mapping): <span className="font-normal text-gray-500">(x, y) &rarr; (x, -y)</span></label>
+                                <div className="flex items-center gap-2">
+                                    <span className="text-lg">(x, y) &rarr; ( </span>
+                                    <input type="text" className="border border-gray-300 rounded px-2 py-2 w-20 text-center font-mono" placeholder="x" value={t2Px} onChange={e => setT2Px(e.target.value)} disabled={t2Status==='CORRECT'} />
+                                    <span className="text-lg">,</span>
+                                    <input type="text" className="border border-gray-300 rounded px-2 py-2 w-20 text-center font-mono" placeholder="-y" value={t2Py} onChange={e => setT2Py(e.target.value)} disabled={t2Status==='CORRECT'} />
+                                    <span className="text-lg"> )</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-bold text-gray-700 mb-2">အဆင့် ၁ မှ ရလာသော အမှတ်များဖြင့် ဆက်ရှာပါ:</label>
+                            <table className="w-full text-sm">
+                                <thead>
+                                    <tr className="bg-pink-100 text-pink-800">
+                                        <th className="py-2 px-2 rounded-tl">Prev (x)</th>
+                                        <th className="py-2 px-2">Prev (y)</th>
+                                        <th className="py-2 px-2">New (x)</th>
+                                        <th className="py-2 px-2 rounded-tr">New (y)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {transPts.map((pt, i) => (
+                                        <tr key={i} className="border-b border-pink-100">
+                                            <td className="text-center py-2">{pt[0]}</td>
+                                            <td className="text-center py-2">{pt[1]}</td>
+                                            <td className="text-center py-1"><input type="number" className={`w-16 border rounded text-center py-1 ${t2Rows[i].status === 'ERROR' ? 'border-red-500 bg-red-50' : 'border-gray-300'}`} value={t2Rows[i].x} onChange={e=>{let nr=[...t2Rows]; nr[i].x=e.target.value; setT2Rows(nr)}} disabled={t2Status==='CORRECT'} /></td>
+                                            <td className="text-center py-1"><input type="number" className={`w-16 border rounded text-center py-1 ${t2Rows[i].status === 'ERROR' ? 'border-red-500 bg-red-50' : 'border-gray-300'}`} value={t2Rows[i].y} onChange={e=>{let nr=[...t2Rows]; nr[i].y=e.target.value; setT2Rows(nr)}} disabled={t2Status==='CORRECT'} /></td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    {t2Status !== 'CORRECT' && (
+                        <div className="mt-4 flex justify-end">
+                            <button onClick={checkT2} className="bg-pink-600 text-white px-6 py-2 rounded-lg font-bold hover:bg-pink-700">Check Step 2</button>
+                        </div>
+                    )}
+                    {t2Status === 'ERROR' && <p className="text-red-500 text-sm mt-2 text-right font-bold">Please check your equations and points!</p>}
+                 </div>
+              )}
+           </div>
+        </div>
+    );
+};
 
 export const CombinedReflectionLesson: React.FC<Props> = ({ onBack }) => {
   const [phase, setPhase] = useState<Phase>('MENU');
@@ -597,7 +844,13 @@ export const CombinedReflectionLesson: React.FC<Props> = ({ onBack }) => {
 
           {phase === 'TEXTBOOK' && (
              <div className="animate-in slide-in-from-right duration-500">
-                <ReflectionsTextbookChallenge onComplete={() => setPhase('DONE')} />
+                <ReflectionsTextbookChallenge onComplete={() => setPhase('EXTRA')} />
+             </div>
+          )}
+
+          {phase === 'EXTRA' && (
+             <div className="animate-in slide-in-from-right duration-500">
+                <ReflectionsExtraChallenge onComplete={() => setPhase('DONE')} />
              </div>
           )}
 
